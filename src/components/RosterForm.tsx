@@ -190,10 +190,10 @@ export function RosterForm() {
                    <FormControl>
                       <div className="relative">
                         <HomeIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                        <Input type="file" accept=".csv" onChange={(e) => onChange(e.target.files?.[0])} {...rest} className="pl-10" />
+                        <Input type="file" accept=".csv,.pdf" onChange={(e) => onChange(e.target.files?.[0])} {...rest} className="pl-10" />
                       </div>
                    </FormControl>
-                  <FormDescription>Upload a CSV file with one hall name per line.</FormDescription>
+                  <FormDescription>Upload a CSV or PDF file with one hall name per line.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
