@@ -10,17 +10,34 @@ import { assignStaffToExamHalls, type StaffDetails, type HallDetails } from '@/a
 import type { Roster } from './types'
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates'
 
-// Helper function to parse staff CSV
-// Note: This is a basic parser and assumes a specific format.
-// For production, a more robust library like papaparse would be better.
+// Helper function to parse staff schedule from text (handles multiple dates per staff)
+// This is more robust to handle the schedule format.
 const parseStaffCsv = (csvText: string): StaffDetails[] => {
     try {
         const lines = csvText.trim().split('\n');
-        // Skip header
-        return lines.slice(1).map(line => {
-            const [sNo, name, dept, dutyDate] = line.split(',').map(s => s.trim());
-            return { sNo, name, dept, dutyDate };
-        }).filter(s => s.name && s.dutyDate);
+        const header = lines[0].split(',').map(h => h.trim());
+        const dateColumns = header.slice(3); // Assumes dates start from column 4
+
+        const staffDetails: StaffDetails[] = [];
+        // Skip header line
+        for (let i = 1; i < lines.length; i++) {
+            const line = lines[i];
+            const values = line.split(',').map(s => s.trim());
+            const sNo = values[0];
+            const name = values[1];
+            const dept = values[2];
+
+            // A staff member can have multiple duty dates.
+            // Create a separate entry for each duty date.
+            for (let j = 0; j < dateColumns.length; j++) {
+                const dutyDate = values[j + 3];
+                if (dutyDate) {
+                    staffDetails.push({ sNo, name, dept, dutyDate });
+                }
+            }
+        }
+        return staffDetails.filter(s => s.name && s.dutyDate);
+
     } catch (error) {
         console.error("Error parsing staff CSV:", error);
         return [];

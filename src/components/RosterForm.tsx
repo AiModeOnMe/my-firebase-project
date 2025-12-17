@@ -1,3 +1,4 @@
+
 'use client'
 
 import { useFormState } from 'react-dom'
@@ -206,10 +207,10 @@ export function RosterForm() {
                    <FormControl>
                      <div className="relative">
                         <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                        <Input type="file" accept=".csv" onChange={(e) => onChange(e.target.files?.[0])} {...rest} className="pl-10" />
+                        <Input type="file" accept=".csv,.pdf" onChange={(e) => onChange(e.target.files?.[0])} {...rest} className="pl-10" />
                       </div>
                    </FormControl>
-                  <FormDescription>Upload a CSV file with columns: S.No, Name, Dept, Duty Date (DD/MM/YYYY).</FormDescription>
+                  <FormDescription>Upload a CSV or PDF file with staff duty schedule.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
