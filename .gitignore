@@ -43,3 +43,9 @@ next-env.d.ts
 # firebase
 firebase-debug.log
 firestore-debug.log
+
+node_modules/
+.firebase/
+firebase-debug.log
+.env
+serviceAccountKey.json
