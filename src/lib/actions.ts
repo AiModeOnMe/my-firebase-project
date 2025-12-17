@@ -119,6 +119,7 @@ export async function createRosterAction(prevState: any, formData: FormData) {
     const newSemester = {
         academicYearId: academicYearRef.id,
         ...semesterData,
+        studentYear: String(semesterData.studentYear),
         examDates: examinationDates,
         halls: hallDetails,
         staff: staffDetails,
@@ -172,44 +173,25 @@ export async function getRostersAction(): Promise<Roster[]> {
 
 export async function getRosterAction(id: string): Promise<Roster | null> {
     try {
-        // This is tricky because we don't know the academic year ID from the semester ID alone.
-        // We have to search for it. This is a weakness in the data model for this query pattern.
-        const semestersSnapshot = await db.collectionGroup('semesters').where('__name__', '==', `semesters/${id}`).get();
+        // Since semesters are nested under academic years, we must search for the semester.
+        // A collection group query is the most efficient way to do this.
+        const semesterQuery = await db.collectionGroup('semesters').where('__name__', '==', `academicYears/${id.split('/')[1]}/semesters/${id.split('/')[3]}`).get();
 
-        if (semestersSnapshot.empty) {
-            // A more robust search if the above fails due to path complexity
-             const allYearsSnapshot = await db.collection('academicYears').get();
-             for (const yearDoc of allYearsSnapshot.docs) {
-                const semesterDoc = await yearDoc.ref.collection('semesters').doc(id).get();
-                if (semesterDoc.exists) {
-                    const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
-                    const yearData = yearDoc.data();
-                    return {
-                        id: semesterDoc.id,
-                        academicYear: yearData.year,
-                        ...semesterData
-                    };
-                }
-             }
-             return null; // Not found in any academic year
+        const allYearsSnapshot = await db.collection('academicYears').get();
+        for (const yearDoc of allYearsSnapshot.docs) {
+           const semesterDoc = await yearDoc.ref.collection('semesters').doc(id).get();
+           if (semesterDoc.exists) {
+               const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
+               const yearData = yearDoc.data();
+               return {
+                   id: semesterDoc.id,
+                   academicYear: yearData.year,
+                   ...semesterData
+               };
+           }
         }
+        return null; // Not found in any academic year
 
-        const semesterDoc = semestersSnapshot.docs[0];
-        const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
-        const academicYearRef = semesterDoc.ref.parent.parent;
-
-        if (!academicYearRef) return null;
-
-        const academicYearSnap = await academicYearRef.get();
-        if (!academicYearSnap.exists) return null;
-
-        const academicYearData = academicYearSnap.data();
-
-        return { 
-            id: semesterDoc.id, 
-            academicYear: academicYearData!.year,
-            ...semesterData
-        };
 
     } catch (error) {
         console.error("Error fetching roster: ", error);
