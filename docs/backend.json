@@ -1,0 +1,277 @@
+{
+  "entities": {
+    "AcademicYear": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AcademicYear",
+      "type": "object",
+      "description": "Represents an academic year and its associated semesters.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the academic year."
+        },
+        "year": {
+          "type": "string",
+          "description": "The academic year (e.g., 2025-2026)."
+        },
+        "semesters": {
+          "type": "array",
+          "description": "References to Semesters. (Relationship: AcademicYear 1:N Semester)",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "year",
+        "semesters"
+      ]
+    },
+    "Semester": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Semester",
+      "type": "object",
+      "description": "Represents a semester within an academic year.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the semester."
+        },
+        "academicYearId": {
+          "type": "string",
+          "description": "Reference to AcademicYear. (Relationship: AcademicYear 1:N Semester)"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of semester (Odd or Even)."
+        },
+        "studentYear": {
+          "type": "number",
+          "description": "The year of the student of examination (1, 2, 3, 4)."
+        },
+        "examinationDates": {
+          "type": "array",
+          "description": "An array of examination dates.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assignments": {
+          "type": "array",
+          "description": "References to Assignments. (Relationship: Semester 1:N Assignment)",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "academicYearId",
+        "type",
+        "studentYear",
+        "examinationDates",
+        "assignments"
+      ]
+    },
+    "ExamHall": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ExamHall",
+      "type": "object",
+      "description": "Represents an examination hall.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the exam hall."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name/code of the exam hall (e.g., CS115)."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "Staff": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Staff",
+      "type": "object",
+      "description": "Represents a staff member.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the staff member."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the staff member."
+        },
+        "department": {
+          "type": "string",
+          "description": "Department of the staff member."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "department"
+      ]
+    },
+    "Assignment": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Assignment",
+      "type": "object",
+      "description": "Represents an assignment of a staff member to an exam hall for a specific date.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the assignment."
+        },
+        "semesterId": {
+          "type": "string",
+          "description": "Reference to Semester. (Relationship: Semester 1:N Assignment)"
+        },
+        "staffId": {
+          "type": "string",
+          "description": "Reference to Staff. (Relationship: Staff 1:N Assignment)"
+        },
+        "examHallId": {
+          "type": "string",
+          "description": "Reference to ExamHall. (Relationship: ExamHall 1:N Assignment)"
+        },
+        "dutyDate": {
+          "type": "string",
+          "description": "The date for which the staff is assigned to the exam hall (DD/MM/YYYY)."
+        }
+      },
+      "required": [
+        "id",
+        "semesterId",
+        "staffId",
+        "examHallId",
+        "dutyDate"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/academicYears/{academicYearId}",
+        "definition": {
+          "entityName": "AcademicYear",
+          "schema": {
+            "$ref": "#/backend/entities/AcademicYear"
+          },
+          "description": "Stores academic year information.",
+          "params": [
+            {
+              "name": "academicYearId",
+              "description": "Unique identifier for the academic year."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/academicYears/{academicYearId}/semesters/{semesterId}",
+        "definition": {
+          "entityName": "Semester",
+          "schema": {
+            "$ref": "#/backend/entities/Semester"
+          },
+          "description": "Stores semester information, nested under the academic year. Includes denormalized 'academicYearId' for authorization independence.",
+          "params": [
+            {
+              "name": "academicYearId",
+              "description": "Unique identifier for the academic year."
+            },
+            {
+              "name": "semesterId",
+              "description": "Unique identifier for the semester."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/academicYears/{academicYearId}/semesters/{semesterId}/assignments/{assignmentId}",
+        "definition": {
+          "entityName": "Assignment",
+          "schema": {
+            "$ref": "#/backend/entities/Assignment"
+          },
+          "description": "Stores staff assignments for specific exam halls. Includes denormalized 'semesterId' and 'academicYearId' for authorization independence.",
+          "params": [
+            {
+              "name": "academicYearId",
+              "description": "Unique identifier for the academic year."
+            },
+            {
+              "name": "semesterId",
+              "description": "Unique identifier for the semester."
+            },
+            {
+              "name": "assignmentId",
+              "description": "Unique identifier for the assignment."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/examHalls/{examHallId}",
+        "definition": {
+          "entityName": "ExamHall",
+          "schema": {
+            "$ref": "#/backend/entities/ExamHall"
+          },
+          "description": "Stores exam hall information.",
+          "params": [
+            {
+              "name": "examHallId",
+              "description": "Unique identifier for the exam hall."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/staff/{staffId}",
+        "definition": {
+          "entityName": "Staff",
+          "schema": {
+            "$ref": "#/backend/entities/Staff"
+          },
+          "description": "Stores staff member information.",
+          "params": [
+            {
+              "name": "staffId",
+              "description": "Unique identifier for the staff member."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roles_admin/{userId}",
+        "definition": {
+          "entityName": "role",
+          "schema": {
+            "$ref": "#/backend/entities/Staff"
+          },
+          "description": "DBAC - global admin role based on document existence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "Unique identifier for the user."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to manage staff assignments to exam halls, incorporating features for academic year and semester management, file uploads for hall and staff details, automated assignment, and manual overrides. To adhere to the core design principles, especially Authorization Independence, the structure emphasizes denormalization and structural segregation.\n\nThe root collection `/academicYears` stores information about each academic year. Each academic year document contains a subcollection `/semesters` which holds semester-specific details. Within each semester, a subcollection `/assignments` stores staff assignments for specific exam halls. This nested structure supports the app's core feature of linking academic years, semesters, and staff assignments.\n\n**Authorization Independence:** To achieve authorization independence, particularly for the assignments, each assignment document will contain denormalized data. Specifically, it will include a `semesterId`, `academicYearId` to avoid `get()` calls to parent documents and simplify security rules. This design allows for atomic creation and updates of assignments without needing to read parent documents.\n\n**QAPs (Rules are not Filters):** The segregation of data into nested collections enables secure list operations. For example, listing assignments for a specific semester is confined to the `/academicYears/{academicYearId}/semesters/{semesterId}/assignments` path, ensuring that rules are applied only to relevant documents. Furthermore, to support listing academic years available, the rules for `/academicYears` collection can be created to ensure that only authenticated users can access it, preventing unauthorized access. For managing roles (not explicitly present in the requirements but good practice), a dedicated `/roles_admin/{uid}` collection can be used to grant admin privileges, based on the existence of a document at that location, simplifying global role-based authorization.\n\nThis structure ensures clarity, enforces invariants through explicit relationships, and supports the application's core features of managing academic years, semesters, staff assignments, and exam hall duties."
+  }
+}

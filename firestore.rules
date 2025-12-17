@@ -1,0 +1,159 @@
+/**
+ * This ruleset enforces a Role-Based Access Control (RBAC) model for managing
+ * academic and administrative data. It establishes a clear distinction between
+ * administrative users who can manage data and authenticated users who have
+
+ * read-only access.
+ *
+ * Core Philosophy:
+ * The security model is centered around a special `/roles_admin` collection.
+ * The existence of a user's UID as a document ID in this collection grants them
+ * global administrative privileges for all write operations (create, update, delete)
+ * across the database. All other authenticated users are granted read-only access
+ * to the data, which is suitable for an application where staff or students might
+ * need to view schedules and assignments.
+ *
+ * Data Structure:
+ * The data is organized into several top-level collections:
+ * - `/academicYears`: The primary collection, which contains nested data for
+ *   `/semesters` and `/assignments`.
+ * - `/examHalls`, `/staff`: Reference data collections that are read by many
+ *   but should only be modified by administrators.
+ * - `/roles_admin`: A private collection used solely for defining who is an admin.
+ *   This collection is not readable by non-admins to prevent user enumeration.
+ *
+ * Key Security Decisions:
+ * - Admin-Only Writes: All write operations on academic and reference data are
+ *   strictly limited to users identified as admins via the `/roles_admin` collection.
+ * - Authenticated Reads: Any user who is signed in can read data from the
+ *   `/academicYears`, `/examHalls`, and `/staff` collections and their subcollections.
+ * - No Public Access: No data is readable by users who are not signed in.
+ * - Prototyping Flexibility: These rules enforce *who* can access data but do
+ *   not enforce the specific *shape* of the data. This allows for rapid
+ *   application development and iteration without needing to update security
+ *   rules for every schema change.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    //-------------------------------------------------------------------------
+    // Helper Functions
+    //-------------------------------------------------------------------------
+
+    /**
+     * Checks if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the user has administrative privileges by verifying the
+     * existence of their user ID in the '/roles_admin' collection.
+     * This uses a `get()` call which is highly efficient.
+     */
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    /**
+     * A robust check for state-changing operations, ensuring the user is an
+     * admin and the document they are trying to modify already exists.
+     */
+    function isExistingAdmin() {
+      return isAdmin() && resource != null;
+    }
+
+
+    //-------------------------------------------------------------------------
+    // Administrative Roles
+    //-------------------------------------------------------------------------
+
+    /**
+     * @description Defines user roles. The existence of a document here makes a user an admin.
+     * @path        /roles_admin/{userId}
+     * @allow       (create) An existing admin creates a new admin document for another user.
+     * @deny        (get) A non-admin user trying to read an admin role document.
+     * @principle   Uses Document-Based Access Control (DBAC). The collection is kept private to prevent enumeration of admins.
+     */
+    match /roles_admin/{userId} {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isAdmin();
+      allow update: if false;
+      allow delete: if isAdmin() && resource != null; // Use isAdmin() directly, not isExistingAdmin(), to prevent self-deletion issues.
+    }
+
+
+    //-------------------------------------------------------------------------
+    // Academic & Reference Data
+    // Rules below are admin-write, authenticated-read.
+    //-------------------------------------------------------------------------
+
+    /**
+     * @description Manages academic years. Writable only by admins, readable by any signed-in user.
+     * @path        /academicYears/{academicYearId}
+     * @allow       (get) An authenticated user reads an academic year's details.
+     * @deny        (create) A non-admin user attempts to create a new academic year.
+     * @principle   Protects core data integrity by restricting writes to privileged admin users.
+     */
+    match /academicYears/{academicYearId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin();
+      allow update, delete: if isExistingAdmin();
+
+      /**
+       * @description Manages semesters within an academic year.
+       * @path        /academicYears/{academicYearId}/semesters/{semesterId}
+       * @allow       (list) An authenticated user lists all semesters for a given year.
+       * @deny        (update) A non-admin user attempts to change semester details.
+       * @principle   Inherits the parent's security model: admin-write, authenticated-read.
+       */
+      match /semesters/{semesterId} {
+        allow get, list: if isSignedIn();
+        allow create: if isAdmin();
+        allow update, delete: if isExistingAdmin();
+
+        /**
+         * @description Manages staff assignments for a specific semester.
+         * @path        /academicYears/{academicYearId}/semesters/{semesterId}/assignments/{assignmentId}
+         * @allow       (get) An authenticated user views a specific staff duty assignment.
+         * @deny        (delete) A non-admin user attempts to delete an assignment.
+         * @principle   Ensures fine-grained control over the most specific data entities.
+         */
+        match /assignments/{assignmentId} {
+          allow get, list: if isSignedIn();
+          allow create: if isAdmin();
+          allow update, delete: if isExistingAdmin();
+        }
+      }
+    }
+
+    /**
+     * @description Manages exam hall reference data.
+     * @path        /examHalls/{examHallId}
+     * @allow       (list) An authenticated user lists all available exam halls.
+     * @deny        (create) A non-admin user attempts to add a new exam hall.
+     * @principle   Protects reference data from unauthorized modification.
+     */
+    match /examHalls/{examHallId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin();
+      allow update, delete: if isExistingAdmin();
+    }
+
+    /**
+     * @description Manages staff member reference data.
+     * @path        /staff/{staffId}
+     * @allow       (get) An authenticated user looks up a staff member's details.
+     * @deny        (update) A non-admin user attempts to modify a staff member's department.
+     * @principle   Protects reference data from unauthorized modification.
+     */
+    match /staff/{staffId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin();
+      allow update, delete: if isExistingAdmin();
+    }
+  }
+}
