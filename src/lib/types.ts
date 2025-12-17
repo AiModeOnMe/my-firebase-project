@@ -14,9 +14,9 @@ export type Assignment = {
   staffName: string;
 };
 
-export type Roster = {
+export type Semester = {
   id: string;
-  academicYear: string;
+  academicYearId: string;
   semester: 'Odd' | 'Even';
   studentYear: string;
   examDates: string[];
@@ -24,4 +24,8 @@ export type Roster = {
   staff: StaffMember[];
   assignments: Assignment[];
   createdAt: Date;
+}
+
+export type Roster = Omit<Semester, 'academicYearId'> & {
+  academicYear: string;
 };

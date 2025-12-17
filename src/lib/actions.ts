@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from './firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { assignStaffToExamHalls, type StaffDetails, type HallDetails } from '@/ai/flows/assign-staff-to-exam-halls'
-import type { Roster, Assignment } from './types'
+import type { Roster, Assignment, Semester } from './types'
 
 // Helper function to parse staff schedule from text (handles multiple dates per staff)
 // This is more robust to handle the schedule format.
@@ -15,8 +15,7 @@ const parseStaffCsv = (csvText: string): StaffDetails[] => {
     try {
         const lines = csvText.trim().split('\n');
         const header = lines[0].split(',').map(h => h.trim());
-        const dateColumns = header.slice(3); // Assumes dates start from column 4
-
+        
         const staffDetails: StaffDetails[] = [];
         // Skip header line
         for (let i = 1; i < lines.length; i++) {
@@ -25,14 +24,10 @@ const parseStaffCsv = (csvText: string): StaffDetails[] => {
             const sNo = values[0];
             const name = values[1];
             const dept = values[2];
+            const dutyDate = values[3]; // Assuming the date is in the 4th column
 
-            // A staff member can have multiple duty dates.
-            // Create a separate entry for each duty date.
-            for (let j = 0; j < dateColumns.length; j++) {
-                const dutyDate = values[j + 3];
-                if (dutyDate) {
-                    staffDetails.push({ sNo, name, dept, dutyDate });
-                }
+            if (sNo && name && dept && dutyDate) {
+                 staffDetails.push({ sNo, name, dept, dutyDate });
             }
         }
         return staffDetails.filter(s => s.name && s.dutyDate);
@@ -58,14 +53,14 @@ const parseHallCsv = (csvText: string): HallDetails[] => {
     }
 }
 
-
 const formSchema = z.object({
-  academicYear: z.string().regex(/^\d{4}-\d{2}$/),
+  academicYear: z.string().regex(/^\d{4}-\d{2}$/, "Format must be YYYY-YY (e.g., 2025-26)"),
   semester: z.enum(['Odd', 'Even']),
   studentYear: z.enum(['1', '2', '3', '4']),
-  hallFile: z.instanceof(File).refine(file => file.size > 0),
-  staffFile: z.instanceof(File).refine(file => file.size > 0),
+  hallFile: z.instanceof(File).refine(file => file.size > 0, "Hall details file is required."),
+  staffFile: z.instanceof(File).refine(file => file.size > 0, "Staff details file is required."),
 });
+
 
 export async function createRosterAction(prevState: any, formData: FormData) {
   const validatedFields = formSchema.safeParse({
@@ -83,7 +78,7 @@ export async function createRosterAction(prevState: any, formData: FormData) {
     }
   }
 
-  const { hallFile, staffFile, ...rosterData } = validatedFields.data;
+  const { hallFile, staffFile, academicYear, ...semesterData } = validatedFields.data;
 
   try {
     const hallFileText = await hallFile.text();
@@ -96,10 +91,9 @@ export async function createRosterAction(prevState: any, formData: FormData) {
         return { message: "Failed to parse files or files are empty. Please check file formats."};
     }
     
-    // Extract unique exam dates from the staff details
-    const examinationDates = [...new Set(staffDetails.map(staff => staff.dutyDate))];
+    const examinationDates = [...new Set(staffDetails.map(staff => staff.dutyDate))].filter(Boolean);
     if (examinationDates.length === 0) {
-        return { message: "No duty dates found in the staff file." };
+        return { message: "No valid duty dates found in the staff file." };
     }
 
     const assignments = await assignStaffToExamHalls({
@@ -108,10 +102,23 @@ export async function createRosterAction(prevState: any, formData: FormData) {
         examinationDates,
     });
     
-    const newRoster = {
-        academicYear: rosterData.academicYear,
-        semester: rosterData.semester,
-        studentYear: rosterData.studentYear,
+    // Find or create AcademicYear document
+    const academicYearQuery = await db.collection('academicYears').where('year', '==', academicYear).limit(1).get();
+    let academicYearRef;
+
+    if (academicYearQuery.empty) {
+        academicYearRef = await db.collection('academicYears').add({
+            year: academicYear,
+            semesters: [], // Will be updated later if needed
+            createdAt: FieldValue.serverTimestamp(),
+        });
+    } else {
+        academicYearRef = academicYearQuery.docs[0].ref;
+    }
+    
+    const newSemester = {
+        academicYearId: academicYearRef.id,
+        ...semesterData,
         examDates: examinationDates,
         halls: hallDetails,
         staff: staffDetails,
@@ -119,10 +126,15 @@ export async function createRosterAction(prevState: any, formData: FormData) {
         createdAt: FieldValue.serverTimestamp(),
     };
 
-    const docRef = await db.collection("rosters").add(newRoster);
+    const semesterRef = await academicYearRef.collection('semesters').add(newSemester);
+    
+    await academicYearRef.update({
+        semesters: FieldValue.arrayUnion(semesterRef.id)
+    });
+
 
     revalidatePath('/');
-    redirect(`/${docRef.id}`);
+    redirect(`/${semesterRef.id}`);
 
   } catch (error) {
     console.error("Error creating roster:", error);
@@ -134,12 +146,24 @@ export async function createRosterAction(prevState: any, formData: FormData) {
 
 export async function getRostersAction(): Promise<Roster[]> {
     try {
-        const querySnapshot = await db.collection("rosters").get();
-        const rosters = querySnapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        } as Roster));
-        return rosters.sort((a, b) => b.academicYear.localeCompare(a.academicYear));
+        const academicYearsSnapshot = await db.collection("academicYears").orderBy("year", "desc").get();
+        const rosters: Roster[] = [];
+
+        for (const yearDoc of academicYearsSnapshot.docs) {
+            const yearData = yearDoc.data();
+            const semestersSnapshot = await yearDoc.ref.collection('semesters').get();
+
+            semestersSnapshot.forEach(semesterDoc => {
+                const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
+                rosters.push({
+                    id: semesterDoc.id,
+                    academicYear: yearData.year,
+                    ...semesterData
+                });
+            });
+        }
+        
+        return rosters;
     } catch (error) {
         console.error("Error fetching rosters: ", error);
         return [];
@@ -148,14 +172,45 @@ export async function getRostersAction(): Promise<Roster[]> {
 
 export async function getRosterAction(id: string): Promise<Roster | null> {
     try {
-        const docRef = db.collection("rosters").doc(id);
-        const docSnap = await docRef.get();
+        // This is tricky because we don't know the academic year ID from the semester ID alone.
+        // We have to search for it. This is a weakness in the data model for this query pattern.
+        const semestersSnapshot = await db.collectionGroup('semesters').where('__name__', '==', `semesters/${id}`).get();
 
-        if (docSnap.exists) {
-            return { id: docSnap.id, ...docSnap.data() } as Roster;
-        } else {
-            return null;
+        if (semestersSnapshot.empty) {
+            // A more robust search if the above fails due to path complexity
+             const allYearsSnapshot = await db.collection('academicYears').get();
+             for (const yearDoc of allYearsSnapshot.docs) {
+                const semesterDoc = await yearDoc.ref.collection('semesters').doc(id).get();
+                if (semesterDoc.exists) {
+                    const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
+                    const yearData = yearDoc.data();
+                    return {
+                        id: semesterDoc.id,
+                        academicYear: yearData.year,
+                        ...semesterData
+                    };
+                }
+             }
+             return null; // Not found in any academic year
         }
+
+        const semesterDoc = semestersSnapshot.docs[0];
+        const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
+        const academicYearRef = semesterDoc.ref.parent.parent;
+
+        if (!academicYearRef) return null;
+
+        const academicYearSnap = await academicYearRef.get();
+        if (!academicYearSnap.exists) return null;
+
+        const academicYearData = academicYearSnap.data();
+
+        return { 
+            id: semesterDoc.id, 
+            academicYear: academicYearData!.year,
+            ...semesterData
+        };
+
     } catch (error) {
         console.error("Error fetching roster: ", error);
         return null;
@@ -164,10 +219,25 @@ export async function getRosterAction(id: string): Promise<Roster | null> {
 
 export async function updateRosterAssignmentsAction(rosterId: string, assignments: Assignment[]) {
     try {
-        const docRef = db.collection("rosters").doc(rosterId);
-        await docRef.update({ assignments });
-        revalidatePath(`/${rosterId}`);
-        return { success: true, message: "Assignments updated successfully!" };
+        // To update an assignment, we first need to find which academic year it belongs to.
+        const allYearsSnapshot = await db.collection('academicYears').get();
+        let semesterRef: FirebaseFirestore.DocumentReference | null = null;
+
+        for (const yearDoc of allYearsSnapshot.docs) {
+            const semesterDoc = await yearDoc.ref.collection('semesters').doc(rosterId).get();
+            if (semesterDoc.exists) {
+                semesterRef = semesterDoc.ref;
+                break;
+            }
+        }
+        
+        if (semesterRef) {
+            await semesterRef.update({ assignments });
+            revalidatePath(`/${rosterId}`);
+            return { success: true, message: "Assignments updated successfully!" };
+        } else {
+             return { success: false, message: "Could not find the roster to update." };
+        }
     } catch (error) {
         console.error("Error updating assignments:", error);
         return { success: false, message: "Failed to update assignments." };
