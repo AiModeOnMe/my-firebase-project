@@ -1,7 +1,7 @@
 
 'use client'
 
-import { useFormState } from 'react-dom'
+import { useActionState } from 'react'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -44,7 +44,7 @@ const initialState = {
 };
 
 export function RosterForm() {
-  const [state, formAction] = useFormState(createRosterAction, initialState);
+  const [state, formAction] = useActionState(createRosterAction, initialState);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
