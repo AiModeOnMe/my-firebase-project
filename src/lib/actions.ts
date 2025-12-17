@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { db } from './firebase-admin'
-import { FieldValue } from 'firebase-admin/firestore'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { assignStaffToExamHalls, type StaffDetails, type HallDetails } from '@/ai/flows/assign-staff-to-exam-halls'
 import type { Roster, Assignment, Semester } from './types'
 
@@ -155,11 +155,12 @@ export async function getRostersAction(): Promise<Roster[]> {
             const semestersSnapshot = await yearDoc.ref.collection('semesters').get();
 
             semestersSnapshot.forEach(semesterDoc => {
-                const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
+                const semesterData = semesterDoc.data() as Omit<Semester, 'id' | 'createdAt'> & { createdAt: Timestamp };
                 rosters.push({
                     id: semesterDoc.id,
                     academicYear: yearData.year,
-                    ...semesterData
+                    ...semesterData,
+                    createdAt: semesterData.createdAt.toDate(),
                 });
             });
         }
@@ -173,20 +174,17 @@ export async function getRostersAction(): Promise<Roster[]> {
 
 export async function getRosterAction(id: string): Promise<Roster | null> {
     try {
-        // A collection group query is the most efficient way to find a semester by its ID
-        // as it searches across all 'semesters' subcollections.
-        const semesterQuery = await db.collectionGroup('semesters').where('__name__', '==', `academicYears/${id.split('/')[0]}/semesters/${id}`).limit(1).get();
-
         const allYearsSnapshot = await db.collection('academicYears').get();
         for (const yearDoc of allYearsSnapshot.docs) {
            const semesterDoc = await yearDoc.ref.collection('semesters').doc(id).get();
            if (semesterDoc.exists) {
-               const semesterData = semesterDoc.data() as Omit<Semester, 'id'>;
+               const semesterData = semesterDoc.data() as Omit<Semester, 'id' | 'createdAt'> & { createdAt: Timestamp };
                const yearData = yearDoc.data();
                return {
                    id: semesterDoc.id,
                    academicYear: yearData.year,
-                   ...semesterData
+                   ...semesterData,
+                   createdAt: semesterData.createdAt.toDate(),
                };
            }
         }
