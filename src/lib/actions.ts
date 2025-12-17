@@ -1,12 +1,14 @@
+
 'use server'
 
 import { z } from 'zod'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { db } from './firebase'
+import { db } from './firebase-admin'
 import { addDoc, collection, getDocs, doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { assignStaffToExamHalls, type StaffDetails, type HallDetails } from '@/ai/flows/assign-staff-to-exam-halls'
 import type { Roster } from './types'
+import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates'
 
 // Helper function to parse staff CSV
 // Note: This is a basic parser and assumes a specific format.
