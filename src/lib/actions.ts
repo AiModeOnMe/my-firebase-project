@@ -5,10 +5,9 @@ import { z } from 'zod'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { db } from './firebase-admin'
-import { addDoc, collection, getDocs, doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
+import { FieldValue } from 'firebase-admin/firestore'
 import { assignStaffToExamHalls, type StaffDetails, type HallDetails } from '@/ai/flows/assign-staff-to-exam-halls'
-import type { Roster } from './types'
-import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates'
+import type { Roster, Assignment } from './types'
 
 // Helper function to parse staff schedule from text (handles multiple dates per staff)
 // This is more robust to handle the schedule format.
@@ -117,10 +116,10 @@ export async function createRosterAction(prevState: any, formData: FormData) {
         halls: hallDetails,
         staff: staffDetails,
         assignments: assignments,
-        createdAt: serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
     };
 
-    const docRef = await addDoc(collection(db, "rosters"), newRoster);
+    const docRef = await db.collection("rosters").add(newRoster);
 
     revalidatePath('/');
     redirect(`/${docRef.id}`);
@@ -135,7 +134,7 @@ export async function createRosterAction(prevState: any, formData: FormData) {
 
 export async function getRostersAction(): Promise<Roster[]> {
     try {
-        const querySnapshot = await getDocs(collection(db, "rosters"));
+        const querySnapshot = await db.collection("rosters").get();
         const rosters = querySnapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
@@ -149,10 +148,10 @@ export async function getRostersAction(): Promise<Roster[]> {
 
 export async function getRosterAction(id: string): Promise<Roster | null> {
     try {
-        const docRef = doc(db, "rosters", id);
-        const docSnap = await getDoc(docRef);
+        const docRef = db.collection("rosters").doc(id);
+        const docSnap = await docRef.get();
 
-        if (docSnap.exists()) {
+        if (docSnap.exists) {
             return { id: docSnap.id, ...docSnap.data() } as Roster;
         } else {
             return null;
@@ -163,10 +162,10 @@ export async function getRosterAction(id: string): Promise<Roster | null> {
     }
 }
 
-export async function updateRosterAssignmentsAction(rosterId: string, assignments: Roster['assignments']) {
+export async function updateRosterAssignmentsAction(rosterId: string, assignments: Assignment[]) {
     try {
-        const docRef = doc(db, "rosters", rosterId);
-        await updateDoc(docRef, { assignments });
+        const docRef = db.collection("rosters").doc(rosterId);
+        await docRef.update({ assignments });
         revalidatePath(`/${rosterId}`);
         return { success: true, message: "Assignments updated successfully!" };
     } catch (error) {
