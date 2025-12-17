@@ -173,9 +173,9 @@ export async function getRostersAction(): Promise<Roster[]> {
 
 export async function getRosterAction(id: string): Promise<Roster | null> {
     try {
-        // Since semesters are nested under academic years, we must search for the semester.
-        // A collection group query is the most efficient way to do this.
-        const semesterQuery = await db.collectionGroup('semesters').where('__name__', '==', `academicYears/${id.split('/')[1]}/semesters/${id.split('/')[3]}`).get();
+        // A collection group query is the most efficient way to find a semester by its ID
+        // as it searches across all 'semesters' subcollections.
+        const semesterQuery = await db.collectionGroup('semesters').where('__name__', '==', `academicYears/${id.split('/')[0]}/semesters/${id}`).limit(1).get();
 
         const allYearsSnapshot = await db.collection('academicYears').get();
         for (const yearDoc of allYearsSnapshot.docs) {
