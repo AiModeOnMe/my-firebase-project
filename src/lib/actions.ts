@@ -54,7 +54,7 @@ const parseHallCsv = (csvText: string): HallDetails[] => {
 }
 
 const formSchema = z.object({
-  academicYear: z.string().regex(/^\d{4}-\d{2}$/, "Format must be YYYY-YY (e.g., 2025-26)"),
+  academicYear: z.string().regex(/^\d{4}-\d{4}$/, "Format must be YYYY-YYYY (e.g., 2025-2026)"),
   semester: z.enum(['Odd', 'Even']),
   studentYear: z.enum(['1', '2', '3', '4']),
   hallFile: z.instanceof(File).refine(file => file.size > 0, "Hall details file is required."),
