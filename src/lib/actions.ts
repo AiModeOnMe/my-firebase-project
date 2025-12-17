@@ -7,29 +7,34 @@ import { revalidatePath } from 'next/cache'
 import { db } from './firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { assignStaffToExamHalls, type StaffDetails, type HallDetails } from '@/ai/flows/assign-staff-to-exam-halls'
-import type { Roster, Assignment, Semester } from './types'
+import type { Roster, Assignment, Semester, StaffMember } from './types'
 
 // Helper function to parse staff schedule from text (handles multiple dates per staff)
-// This is more robust to handle the schedule format.
 const parseStaffCsv = (csvText: string): StaffDetails[] => {
     try {
-        const lines = csvText.trim().split('\n');
-        const header = lines[0].split(',').map(h => h.trim());
-        
-        const staffDetails: StaffDetails[] = [];
-        // Skip header line
-        for (let i = 1; i < lines.length; i++) {
-            const line = lines[i];
-            const values = line.split(',').map(s => s.trim());
-            const sNo = values[0];
-            const name = values[1];
-            const dept = values[2];
-            const dutyDate = values[3]; // Assuming the date is in the 4th column
+        const lines = csvText.trim().split('\n').slice(1); // Skip header
+        const staffMap = new Map<string, { sNo: string; name: string; dept: string; dutyDates: string[] }>();
 
-            if (sNo && name && dept && dutyDate) {
-                 staffDetails.push({ sNo, name, dept, dutyDate });
+        for (const line of lines) {
+            const values = line.split(',').map(s => s.trim());
+            if (values.length < 4) continue;
+
+            const [sNo, name, dept, dutyDate] = values;
+
+            if (staffMap.has(name)) {
+                staffMap.get(name)!.dutyDates.push(dutyDate);
+            } else {
+                staffMap.set(name, { sNo, name, dept, dutyDates: [dutyDate] });
             }
         }
+        
+        const staffDetails: StaffDetails[] = [];
+        staffMap.forEach(({ sNo, name, dept, dutyDates }) => {
+            dutyDates.forEach(dutyDate => {
+                 staffDetails.push({ sNo, name, dept, dutyDate });
+            })
+        });
+
         return staffDetails.filter(s => s.name && s.dutyDate);
 
     } catch (error) {
@@ -37,6 +42,7 @@ const parseStaffCsv = (csvText: string): StaffDetails[] => {
         return [];
     }
 }
+
 
 // Helper function to parse hall CSV
 const parseHallCsv = (csvText: string): HallDetails[] => {
