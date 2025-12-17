@@ -2,7 +2,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { useForm, useFieldArray } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { createRosterAction } from '@/lib/actions'
@@ -25,14 +25,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { PlusCircle, XCircle, Calendar, Upload, Users, HomeIcon } from 'lucide-react'
+import { Upload, Users, HomeIcon } from 'lucide-react'
 import { SubmitButton } from './SubmitButton'
 
 const formSchema = z.object({
   academicYear: z.string().regex(/^\d{4}-\d{2}$/, "Format must be YYYY-YY (e.g., 2025-26)"),
   semester: z.enum(['Odd', 'Even']),
   studentYear: z.enum(['1', '2', '3', '4']),
-  examDates: z.array(z.object({ value: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/, "Format must be DD/MM/YYYY") })).min(1, "At least one exam date is required."),
   hallFile: z.instanceof(File).refine(file => file.size > 0, "Hall details file is required."),
   staffFile: z.instanceof(File).refine(file => file.size > 0, "Staff details file is required."),
 });
@@ -52,13 +51,7 @@ export function RosterForm() {
       academicYear: '',
       semester: 'Odd',
       studentYear: '1',
-      examDates: [{ value: '' }],
     },
-  });
-
-  const { fields, append, remove } = useFieldArray({
-    control: form.control,
-    name: "examDates",
   });
 
   return (
@@ -66,7 +59,7 @@ export function RosterForm() {
       <form action={formAction} className="space-y-8">
         <Card>
           <CardHeader>
-            <CardTitle>Academic & Examination Details</CardTitle>
+            <CardTitle>Academic Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -128,57 +121,13 @@ export function RosterForm() {
                 )}
               />
             </div>
-
-            <FormField
-              control={form.control}
-              name="examDates"
-              render={() => (
-                <FormItem>
-                  <div className="flex items-center justify-between">
-                    <FormLabel>Examination Dates</FormLabel>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => append({ value: '' })}
-                      className="text-primary hover:text-primary"
-                    >
-                      <PlusCircle className="h-4 w-4 mr-2" />
-                      Add Date
-                    </Button>
-                  </div>
-                  <div className="space-y-2">
-                    {fields.map((field, index) => (
-                      <div key={field.id} className="flex items-center gap-2">
-                        <Calendar className="h-5 w-5 text-muted-foreground" />
-                        <FormField
-                            control={form.control}
-                            name={`examDates.${index}.value`}
-                            render={({ field }) => (
-                                <FormItem className="flex-grow">
-                                    <FormControl>
-                                        <Input placeholder="DD/MM/YYYY" {...field} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="text-destructive hover:text-destructive">
-                          <XCircle className="h-5 w-5" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                  <FormMessage>{form.formState.errors.examDates?.message}</FormMessage>
-                </FormItem>
-              )}
-            />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle>File Uploads</CardTitle>
+            <CardDescription>Upload the hall and staff details. Exam dates will be extracted automatically from the staff file.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <FormField

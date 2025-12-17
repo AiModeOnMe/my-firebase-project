@@ -64,19 +64,15 @@ const formSchema = z.object({
   academicYear: z.string().regex(/^\d{4}-\d{2}$/),
   semester: z.enum(['Odd', 'Even']),
   studentYear: z.enum(['1', '2', '3', '4']),
-  examDates: z.array(z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/)).min(1),
   hallFile: z.instanceof(File).refine(file => file.size > 0),
   staffFile: z.instanceof(File).refine(file => file.size > 0),
 });
 
 export async function createRosterAction(prevState: any, formData: FormData) {
-  const examDates = formData.getAll('examDates.value') as string[];
-  
   const validatedFields = formSchema.safeParse({
     academicYear: formData.get('academicYear'),
     semester: formData.get('semester'),
     studentYear: formData.get('studentYear'),
-    examDates: examDates.filter(d => d),
     hallFile: formData.get('hallFile'),
     staffFile: formData.get('staffFile'),
   });
@@ -100,18 +96,24 @@ export async function createRosterAction(prevState: any, formData: FormData) {
     if (hallDetails.length === 0 || staffDetails.length === 0) {
         return { message: "Failed to parse files or files are empty. Please check file formats."};
     }
+    
+    // Extract unique exam dates from the staff details
+    const examinationDates = [...new Set(staffDetails.map(staff => staff.dutyDate))];
+    if (examinationDates.length === 0) {
+        return { message: "No duty dates found in the staff file." };
+    }
 
     const assignments = await assignStaffToExamHalls({
         staffDetails,
         hallDetails,
-        examinationDates: rosterData.examDates,
+        examinationDates,
     });
     
     const newRoster = {
         academicYear: rosterData.academicYear,
         semester: rosterData.semester,
         studentYear: rosterData.studentYear,
-        examDates: rosterData.examDates,
+        examDates: examinationDates,
         halls: hallDetails,
         staff: staffDetails,
         assignments: assignments,
